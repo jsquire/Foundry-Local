@@ -54,14 +54,15 @@ internal sealed class EmbeddingClientTests
 
         await Assert.That(response).IsNotNull();
         await Assert.That(response.Model).IsEqualTo("qwen3-0.6b-embedding-generic-cpu:1");
-        await Assert.That(response.Data).IsNotNull().And.IsNotEmpty();
-        await Assert.That(response.Data[0].Embedding).IsNotNull();
-        await Assert.That(response.Data[0].Embedding.Count).IsEqualTo(1024);
-        await Assert.That(response.Data[0].Index).IsEqualTo(0);
+        await Assert.That(response.Count).IsGreaterThan(0);
 
-        Console.WriteLine($"Embedding dimension: {response.Data[0].Embedding.Count}");
-        Console.WriteLine($"First value: {response.Data[0].Embedding[0]}");
-        Console.WriteLine($"Last value: {response.Data[0].Embedding[1023]}");
+        var embedding = response[0].ToFloats();
+        await Assert.That(embedding.Length).IsEqualTo(1024);
+        await Assert.That(response[0].Index).IsEqualTo(0);
+
+        Console.WriteLine($"Embedding dimension: {embedding.Length}");
+        Console.WriteLine($"First value: {embedding.Span[0]}");
+        Console.WriteLine($"Last value: {embedding.Span[1023]}");
     }
 
     [Test]
@@ -82,15 +83,16 @@ internal sealed class EmbeddingClientTests
             var response = await embeddingClient.GenerateEmbeddingAsync(input).ConfigureAwait(false);
 
             await Assert.That(response).IsNotNull();
-            await Assert.That(response.Data).IsNotNull().And.IsNotEmpty();
+            await Assert.That(response.Count).IsGreaterThan(0);
 
-            var embedding = response.Data[0].Embedding;
+            var embedding = response[0].ToFloats();
 
-            await Assert.That(embedding.Count).IsEqualTo(1024);
+            await Assert.That(embedding.Length).IsEqualTo(1024);
 
             // Verify L2 norm is approximately 1.0
             double norm = 0;
-            foreach (var val in embedding)
+            var values = embedding.ToArray();
+            foreach (var val in values)
             {
                 norm += val * val;
             }
@@ -100,10 +102,10 @@ internal sealed class EmbeddingClientTests
             await Assert.That(norm).IsLessThanOrEqualTo(1.01);
 
             // All values should be within [-1, 1] for a normalized vector
-            foreach (var val in embedding)
+            foreach (var val in values)
             {
-                await Assert.That(val).IsGreaterThanOrEqualTo(-1.0);
-                await Assert.That(val).IsLessThanOrEqualTo(1.0);
+                await Assert.That((double)val).IsGreaterThanOrEqualTo(-1.0);
+                await Assert.That((double)val).IsLessThanOrEqualTo(1.0);
             }
         }
     }
@@ -119,18 +121,20 @@ internal sealed class EmbeddingClientTests
 
         await Assert.That(response1).IsNotNull();
         await Assert.That(response2).IsNotNull();
-        await Assert.That(response1.Data).IsNotNull().And.IsNotEmpty();
-        await Assert.That(response2.Data).IsNotNull().And.IsNotEmpty();
+        await Assert.That(response1.Count).IsGreaterThan(0);
+        await Assert.That(response2.Count).IsGreaterThan(0);
+
+        var embedding1 = response1[0].ToFloats();
+        var embedding2 = response2[0].ToFloats();
 
         // Same dimensionality
-        await Assert.That(response1.Data[0].Embedding.Count)
-            .IsEqualTo(response2.Data[0].Embedding.Count);
+        await Assert.That(embedding1.Length).IsEqualTo(embedding2.Length);
 
         // But different values (cosine similarity should not be 1.0)
         double dot = 0;
-        for (int i = 0; i < response1.Data[0].Embedding.Count; i++)
+        for (int i = 0; i < embedding1.Length; i++)
         {
-            dot += response1.Data[0].Embedding[i] * response2.Data[0].Embedding[i];
+            dot += embedding1.Span[i] * embedding2.Span[i];
         }
 
         await Assert.That(dot).IsLessThan(0.99);
@@ -149,16 +153,17 @@ internal sealed class EmbeddingClientTests
 
         await Assert.That(response1).IsNotNull();
         await Assert.That(response2).IsNotNull();
-        await Assert.That(response1.Data).IsNotNull().And.IsNotEmpty();
-        await Assert.That(response2.Data).IsNotNull().And.IsNotEmpty();
+        await Assert.That(response1.Count).IsGreaterThan(0);
+        await Assert.That(response2.Count).IsGreaterThan(0);
 
-        await Assert.That(response1.Data[0].Embedding.Count)
-            .IsEqualTo(response2.Data[0].Embedding.Count);
+        var embedding1 = response1[0].ToFloats();
+        var embedding2 = response2[0].ToFloats();
 
-        for (int i = 0; i < response1.Data[0].Embedding.Count; i++)
+        await Assert.That(embedding1.Length).IsEqualTo(embedding2.Length);
+
+        for (int i = 0; i < embedding1.Length; i++)
         {
-            await Assert.That(response1.Data[0].Embedding[i])
-                .IsEqualTo(response2.Data[0].Embedding[i]);
+            await Assert.That(embedding1.Span[i]).IsEqualTo(embedding2.Span[i]);
         }
     }
 
@@ -171,15 +176,15 @@ internal sealed class EmbeddingClientTests
         var response = await embeddingClient.GenerateEmbeddingAsync("The capital of France is Paris")
                                              .ConfigureAwait(false);
         await Assert.That(response).IsNotNull();
-        await Assert.That(response.Data).IsNotNull().And.IsNotEmpty();
-        var embedding = response.Data[0].Embedding;
+        await Assert.That(response.Count).IsGreaterThan(0);
+        var embedding = response[0].ToFloats();
 
-        await Assert.That(embedding.Count).IsEqualTo(1024);
+        await Assert.That(embedding.Length).IsEqualTo(1024);
 
         // Use tolerance for float32 model outputs which may vary across hardware
         const double tolerance = 1e-3;
-        await Assert.That(Math.Abs(embedding[0] - (-0.02815740555524826))).IsLessThanOrEqualTo(tolerance);
-        await Assert.That(Math.Abs(embedding[1023] - (-0.00887922290712595))).IsLessThanOrEqualTo(tolerance);
+        await Assert.That(Math.Abs(embedding.Span[0] - (-0.02815740555524826))).IsLessThanOrEqualTo(tolerance);
+        await Assert.That(Math.Abs(embedding.Span[1023] - (-0.00887922290712595))).IsLessThanOrEqualTo(tolerance);
     }
 
     [Test]
@@ -215,13 +220,12 @@ internal sealed class EmbeddingClientTests
         ]).ConfigureAwait(false);
 
         await Assert.That(response).IsNotNull();
-        await Assert.That(response.Data).IsNotNull().And.IsNotEmpty();
-        await Assert.That(response.Data.Count).IsEqualTo(3);
+        await Assert.That(response.Count).IsEqualTo(3);
 
         for (var i = 0; i < 3; i++)
         {
-            await Assert.That(response.Data[i].Index).IsEqualTo(i);
-            await Assert.That(response.Data[i].Embedding.Count).IsEqualTo(1024);
+            await Assert.That(response[i].Index).IsEqualTo(i);
+            await Assert.That(response[i].ToFloats().Length).IsEqualTo(1024);
         }
     }
 
@@ -236,12 +240,13 @@ internal sealed class EmbeddingClientTests
             "Goodbye world"
         ]).ConfigureAwait(false);
 
-        await Assert.That(response.Data.Count).IsEqualTo(2);
+        await Assert.That(response.Count).IsEqualTo(2);
 
-        foreach (var data in response.Data)
+        foreach (var item in response)
         {
+            var span = item.ToFloats().Span;
             double norm = 0;
-            foreach (var val in data.Embedding)
+            foreach (var val in span)
             {
                 norm += val * val;
             }
@@ -263,12 +268,15 @@ internal sealed class EmbeddingClientTests
         var singleResponse = await embeddingClient.GenerateEmbeddingAsync(input).ConfigureAwait(false);
         var batchResponse = await embeddingClient.GenerateEmbeddingsAsync([input]).ConfigureAwait(false);
 
-        await Assert.That(batchResponse.Data.Count).IsEqualTo(1);
+        await Assert.That(batchResponse.Count).IsEqualTo(1);
 
-        for (var i = 0; i < singleResponse.Data[0].Embedding.Count; i++)
+        var singleEmbedding = singleResponse[0].ToFloats();
+        var batchEmbedding = batchResponse[0].ToFloats();
+
+        for (var i = 0; i < singleEmbedding.Length; i++)
         {
-            await Assert.That(batchResponse.Data[0].Embedding[i])
-                .IsEqualTo(singleResponse.Data[0].Embedding[i]);
+            await Assert.That(batchEmbedding.Span[i])
+                .IsEqualTo(singleEmbedding.Span[i]);
         }
     }
 }

@@ -172,12 +172,12 @@ Optional cancellation token.
 
 [Task](https://docs.microsoft.com/en-us/dotnet/api/system.threading.tasks.task)<br>
 
-### **GetChatClientAsync(Nullable&lt;CancellationToken&gt;)**
+### **GetResponsesClientAsync(Nullable&lt;CancellationToken&gt;)**
 
-Get an OpenAI API based ChatClient
+Get an OpenAI API based ResponsesClient
 
 ```csharp
-Task<OpenAIChatClient> GetChatClientAsync(Nullable<CancellationToken> ct)
+Task<OpenAIResponsesClient> GetResponsesClientAsync(Nullable<CancellationToken> ct)
 ```
 
 #### Parameters
@@ -187,8 +187,8 @@ Optional cancellation token.
 
 #### Returns
 
-[Task&lt;OpenAIChatClient&gt;](https://docs.microsoft.com/en-us/dotnet/api/system.threading.tasks.task-1)<br>
-OpenAI.ChatClient
+[Task&lt;OpenAIResponsesClient&gt;](https://docs.microsoft.com/en-us/dotnet/api/system.threading.tasks.task-1)<br>
+OpenAI.ResponsesClient
 
 ### **GetAudioClientAsync(Nullable&lt;CancellationToken&gt;)**
 

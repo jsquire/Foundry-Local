@@ -89,9 +89,9 @@ public class Model : IModel
         await SelectedVariant.LoadAsync(ct).ConfigureAwait(false);
     }
 
-    public async Task<OpenAIChatClient> GetChatClientAsync(CancellationToken? ct = null)
+    public async Task<OpenAIResponsesClient> GetResponsesClientAsync(CancellationToken? ct = null)
     {
-        return await SelectedVariant.GetChatClientAsync(ct).ConfigureAwait(false);
+        return await SelectedVariant.GetResponsesClientAsync(ct).ConfigureAwait(false);
     }
 
     public async Task<OpenAIAudioClient> GetAudioClientAsync(CancellationToken? ct = null)

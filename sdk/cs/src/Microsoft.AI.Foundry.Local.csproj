@@ -28,7 +28,7 @@
       NU1604: Transitive dependency Microsoft.ML.OnnxRuntime.Gpu.Linux lacks an inclusive lower bound.
       This comes from the Microsoft.AI.Foundry.Local.Core package and cannot be fixed here.
     -->
-    <NoWarn>$(NoWarn);NU1604</NoWarn>
+    <NoWarn>$(NoWarn);NU1604;OPENAI001;OPENAI002;SCME0001</NoWarn>
 
     <!--
     Set to 'true' to enable EP download on Windows
@@ -78,7 +78,7 @@
 
 
   <ItemGroup>
-    <PackageReference Include="Betalgo.Ranul.OpenAI" Version="9.1.0" />
+    <PackageReference Include="OpenAI" Version="2.10.0" />
     <PackageReference Include="Microsoft.Extensions.Logging" Version="9.0.15" />
     <PackageReference Include="System.Threading.Channels" Version="9.0.15" />
 

@@ -88,10 +88,10 @@ internal class ModelVariant : IModel
                                              .ConfigureAwait(false);
     }
 
-    public async Task<OpenAIChatClient> GetChatClientAsync(CancellationToken? ct = null)
+    public async Task<OpenAIResponsesClient> GetResponsesClientAsync(CancellationToken? ct = null)
     {
-        return await Utils.CallWithExceptionHandling(() => GetChatClientImplAsync(ct),
-                                                     "Error getting chat client for model", _logger)
+        return await Utils.CallWithExceptionHandling(() => GetResponsesClientImplAsync(ct),
+                                                     "Error getting responses client for model", _logger)
                                                     .ConfigureAwait(false);
     }
 
@@ -180,14 +180,14 @@ internal class ModelVariant : IModel
         }
     }
 
-    private async Task<OpenAIChatClient> GetChatClientImplAsync(CancellationToken? ct = null)
+    private async Task<OpenAIResponsesClient> GetResponsesClientImplAsync(CancellationToken? ct = null)
     {
         if (!await IsLoadedAsync(ct))
         {
             throw new FoundryLocalException($"Model {Id} is not loaded. Call LoadAsync first.");
         }
 
-        return new OpenAIChatClient(Id);
+        return new OpenAIResponsesClient(Id);
     }
 
     private async Task<OpenAIAudioClient> GetAudioClientImplAsync(CancellationToken? ct = null)

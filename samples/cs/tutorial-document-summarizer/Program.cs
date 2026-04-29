@@ -1,7 +1,7 @@
 // <complete_code>
 // <imports>
 using Microsoft.AI.Foundry.Local;
-using Betalgo.Ranul.OpenAI.ObjectModels.RequestModels;
+using OpenAI.Responses;
 using Microsoft.Extensions.Logging;
 // </imports>
 
@@ -51,8 +51,8 @@ await model.DownloadAsync(progress =>
 await model.LoadAsync();
 Console.WriteLine("Model loaded and ready.\n");
 
-// Get a chat client
-var chatClient = await model.GetChatClientAsync();
+// Get a responses client
+var responsesClient = await model.GetResponsesClientAsync();
 // </init>
 
 // <summarization>
@@ -66,12 +66,12 @@ var target = args.Length > 0 ? args[0] : "document.txt";
 
 if (Directory.Exists(target))
 {
-    await SummarizeDirectoryAsync(chatClient, target, systemPrompt, ct);
+    await SummarizeDirectoryAsync(responsesClient, target, systemPrompt, ct);
 }
 else
 {
     Console.WriteLine($"--- {Path.GetFileName(target)} ---");
-    await SummarizeFileAsync(chatClient, target, systemPrompt, ct);
+    await SummarizeFileAsync(responsesClient, target, systemPrompt, ct);
 }
 // </summarization>
 
@@ -86,14 +86,14 @@ async Task SummarizeFileAsync(
     CancellationToken token)
 {
     var fileContent = await File.ReadAllTextAsync(filePath, token);
-    var messages = new List<ChatMessage>
+    var messages = new List<ResponseItem>
     {
-        new ChatMessage { Role = "system", Content = prompt },
-        new ChatMessage { Role = "user", Content = fileContent }
+        ResponseItem.CreateSystemMessageItem(prompt),
+        ResponseItem.CreateUserMessageItem(fileContent)
     };
 
-    var response = await client.CompleteChatAsync(messages, token);
-    Console.WriteLine(response.Choices[0].Message.Content);
+    var response = await client.CreateResponseAsync(messages, token);
+    Console.WriteLine(response.GetOutputText());
 }
 
 async Task SummarizeDirectoryAsync(

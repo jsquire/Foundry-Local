@@ -3,7 +3,7 @@
 Namespace: Microsoft.AI.Foundry.Local
 
 Embedding Client that uses the OpenAI API.
- Implemented using Betalgo.Ranul.OpenAI SDK types.
+ Implemented using the official OpenAI SDK for .NET types.
 
 ```csharp
 public class OpenAIEmbeddingClient
@@ -19,7 +19,7 @@ Attributes [NullableContextAttribute](https://docs.microsoft.com/en-us/dotnet/ap
 Generate embeddings for the given input text.
 
 ```csharp
-public Task<EmbeddingCreateResponse> GenerateEmbeddingAsync(string input, Nullable<CancellationToken> ct)
+public Task<OpenAIEmbeddingCollection> GenerateEmbeddingAsync(string input, Nullable<CancellationToken> ct)
 ```
 
 #### Parameters
@@ -32,15 +32,15 @@ Optional cancellation token.
 
 #### Returns
 
-[Task&lt;EmbeddingCreateResponse&gt;](https://docs.microsoft.com/en-us/dotnet/api/system.threading.tasks.task-1)<br>
-Embedding response containing the embedding vector.
+[Task&lt;OpenAIEmbeddingCollection&gt;](https://docs.microsoft.com/en-us/dotnet/api/system.threading.tasks.task-1)<br>
+Embedding collection containing the embedding vectors. Access individual embeddings via indexer (e.g. `response[0].ToFloats()`).
 
 ### **GenerateEmbeddingsAsync(IEnumerable&lt;String&gt;, Nullable&lt;CancellationToken&gt;)**
 
 Generate embeddings for multiple input texts in a single request.
 
 ```csharp
-public Task<EmbeddingCreateResponse> GenerateEmbeddingsAsync(IEnumerable<string> inputs, Nullable<CancellationToken> ct)
+public Task<OpenAIEmbeddingCollection> GenerateEmbeddingsAsync(IEnumerable<string> inputs, Nullable<CancellationToken> ct)
 ```
 
 #### Parameters
@@ -53,5 +53,5 @@ Optional cancellation token.
 
 #### Returns
 
-[Task&lt;EmbeddingCreateResponse&gt;](https://docs.microsoft.com/en-us/dotnet/api/system.threading.tasks.task-1)<br>
-Embedding response containing one embedding vector per input.
+[Task&lt;OpenAIEmbeddingCollection&gt;](https://docs.microsoft.com/en-us/dotnet/api/system.threading.tasks.task-1)<br>
+Embedding collection containing one embedding vector per input.

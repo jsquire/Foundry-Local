@@ -1,4 +1,4 @@
-﻿// --------------------------------------------------------------------------------------------------------------------
+// --------------------------------------------------------------------------------------------------------------------
 // <copyright company="Microsoft">
 //   Copyright (c) Microsoft. All rights reserved.
 // </copyright>
@@ -6,44 +6,49 @@
 
 namespace Microsoft.AI.Foundry.Local.OpenAI;
 
+using System.ClientModel.Primitives;
 using System.Text.Json;
-
-using Betalgo.Ranul.OpenAI.ObjectModels.RequestModels;
-using Betalgo.Ranul.OpenAI.ObjectModels.ResponseModels;
 
 using Microsoft.AI.Foundry.Local.Detail;
 using Microsoft.Extensions.Logging;
 
-// https://platform.openai.com/docs/api-reference/embeddings/create
-internal record EmbeddingCreateRequestExtended : EmbeddingCreateRequest
+using global::OpenAI;
+using global::OpenAI.Embeddings;
+
+// ============================================================
+// Request builder: OpenAI SDK types → Embeddings REST JSON
+// Uses EmbeddingGenerationOptions + JsonPatch to produce the
+// JSON expected by the Core interop layer.
+// ============================================================
+
+internal static class EmbeddingRequestBuilder
 {
-    internal static EmbeddingCreateRequestExtended FromUserInput(string modelId, string input)
+    private static readonly ModelReaderWriterOptions s_jsonOptions = new("J");
+
+    internal static string BuildRequestJson(string modelId, string input)
     {
-        return new EmbeddingCreateRequestExtended
-        {
-            Model = modelId,
-            Input = input,
-        };
+        var options = new EmbeddingGenerationOptions();
+        options.Patch.Set("$.model"u8, modelId);
+        options.Patch.Set("$.input"u8, input);
+        return ModelReaderWriter.Write(options, s_jsonOptions).ToString();
     }
 
-    internal static EmbeddingCreateRequestExtended FromUserInput(string modelId, IEnumerable<string> inputs)
+    internal static string BuildRequestJson(string modelId, IEnumerable<string> inputs)
     {
-        return new EmbeddingCreateRequestExtended
-        {
-            Model = modelId,
-            InputAsList = inputs.ToList(),
-        };
+        var options = new EmbeddingGenerationOptions();
+        options.Patch.Set("$.model"u8, modelId);
+        options.Patch.Set("$.input"u8, BinaryData.FromString(JsonSerializer.Serialize(inputs)));
+        return ModelReaderWriter.Write(options, s_jsonOptions).ToString();
     }
 }
 
-internal static class EmbeddingRequestResponseExtensions
-{
-    internal static string ToJson(this EmbeddingCreateRequestExtended request)
-    {
-        return JsonSerializer.Serialize(request, JsonSerializationContext.Default.EmbeddingCreateRequestExtended);
-    }
+// ============================================================
+// Response mapping: Core interop JSON → OpenAI SDK types
+// ============================================================
 
-    internal static EmbeddingCreateResponse ToEmbeddingResponse(this ICoreInterop.Response response, ILogger logger)
+internal static class EmbeddingResponseMapper
+{
+    internal static OpenAIEmbeddingCollection ToEmbeddingCollection(this ICoreInterop.Response response, ILogger logger)
     {
         if (response.Error != null)
         {
@@ -57,18 +62,55 @@ internal static class EmbeddingRequestResponseExtensions
             throw new FoundryLocalException("Embeddings command returned null or empty response data");
         }
 
-        return response.Data!.ToEmbeddingResponse(logger);
+        return response.Data!.ToEmbeddingCollection(logger);
     }
 
-    internal static EmbeddingCreateResponse ToEmbeddingResponse(this string responseData, ILogger logger)
+    internal static OpenAIEmbeddingCollection ToEmbeddingCollection(this string responseData, ILogger logger)
     {
-        var output = JsonSerializer.Deserialize(responseData, JsonSerializationContext.Default.EmbeddingCreateResponse);
-        if (output == null)
+        using var doc = JsonDocument.Parse(responseData);
+        var root = doc.RootElement;
+
+        var embeddings = new List<OpenAIEmbedding>();
+
+        if (root.TryGetProperty("data", out var data))
         {
-            logger.LogError("Failed to deserialize embedding response: {ResponseData}", responseData);
-            throw new JsonException("Failed to deserialize EmbeddingCreateResponse");
+#pragma warning disable IDISP004 // JsonElement.ArrayEnumerator is IDisposable but Dispose is a no-op; foreach handles it
+            foreach (var item in data.EnumerateArray())
+            {
+                var index = item.TryGetProperty("index", out var idx) ? idx.GetInt32() : 0;
+                var vector = new List<float>();
+
+                if (item.TryGetProperty("embedding", out var embArray))
+                {
+                    foreach (var val in embArray.EnumerateArray())
+                    {
+                        vector.Add(val.GetSingle());
+                    }
+                }
+
+                embeddings.Add(OpenAIEmbeddingsModelFactory.OpenAIEmbedding(
+                    index: index,
+                    vector: vector));
+            }
+#pragma warning restore IDISP004
         }
 
-        return output;
+        EmbeddingTokenUsage? usage = null;
+        if (root.TryGetProperty("usage", out var usageEl))
+        {
+            var inputTokens = usageEl.TryGetProperty("prompt_tokens", out var pt) ? pt.GetInt32() : 0;
+            var totalTokens = usageEl.TryGetProperty("total_tokens", out var tt) ? tt.GetInt32() : 0;
+
+            usage = OpenAIEmbeddingsModelFactory.EmbeddingTokenUsage(
+                inputTokenCount: inputTokens,
+                totalTokenCount: totalTokens);
+        }
+
+        var model = root.TryGetProperty("model", out var m) ? m.GetString() : null;
+
+        return OpenAIEmbeddingsModelFactory.OpenAIEmbeddingCollection(
+            items: embeddings,
+            model: model,
+            usage: usage);
     }
 }

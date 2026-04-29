@@ -1,7 +1,7 @@
 ﻿// <complete_code>
 // <imports>
 using Microsoft.AI.Foundry.Local;
-using Betalgo.Ranul.OpenAI.ObjectModels.RequestModels;
+using OpenAI.Responses;
 // </imports>
 
 // <init>
@@ -84,22 +84,25 @@ Console.WriteLine("done.");
 // </model_setup>
 
 // <chat_completion>
-// Get a chat client
-var chatClient = await model.GetChatClientAsync();
+// Get a responses client
+var responsesClient = await model.GetResponsesClientAsync();
 
 // Create a chat message
-List<ChatMessage> messages = new()
+List<ResponseItem> messages = new()
 {
-    new ChatMessage { Role = "user", Content = "Why is the sky blue?" }
+    ResponseItem.CreateUserMessageItem("Why is the sky blue?")
 };
 
-// Get a streaming chat completion response
+// Get a streaming response
 Console.WriteLine("Chat completion response:");
-var streamingResponse = chatClient.CompleteChatStreamingAsync(messages, ct);
-await foreach (var chunk in streamingResponse)
+var streamingResponse = responsesClient.CreateResponseStreamingAsync(messages, ct);
+await foreach (var update in streamingResponse)
 {
-    Console.Write(chunk.Choices[0].Message.Content);
-    Console.Out.Flush();
+    if (update is StreamingResponseOutputTextDeltaUpdate textDelta)
+    {
+        Console.Write(textDelta.Delta);
+        Console.Out.Flush();
+    }
 }
 Console.WriteLine();
 // </chat_completion>

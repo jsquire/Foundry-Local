@@ -1,4 +1,4 @@
-﻿// --------------------------------------------------------------------------------------------------------------------
+// --------------------------------------------------------------------------------------------------------------------
 // <copyright company="Microsoft">
 //   Copyright (c) Microsoft. All rights reserved.
 // </copyright>
@@ -10,32 +10,49 @@ using System.Globalization;
 using System.Text.Json;
 using System.Text.Json.Serialization;
 
-using Betalgo.Ranul.OpenAI.ObjectModels.RequestModels;
-using Betalgo.Ranul.OpenAI.ObjectModels.ResponseModels;
-
 using Microsoft.AI.Foundry.Local;
 using Microsoft.AI.Foundry.Local.Detail;
-
 using Microsoft.Extensions.Logging;
 
-internal record AudioTranscriptionCreateRequestExtended : AudioCreateTranscriptionRequest
+using global::OpenAI.Audio;
+
+// ============================================================
+// Internal DTOs that match the audio transcription REST JSON format
+// expected by the Core interop layer (outbound requests only).
+// ============================================================
+
+internal class AudioTranscriptionRequestDto
 {
-    // Valid entries:
-    // int language
-    // int temperature
+    [JsonPropertyName("model")]
+    public string? Model { get; set; }
+
+    [JsonPropertyName("file")]
+    public string? FileName { get; set; }
+
+    [JsonPropertyName("language")]
+    public string? Language { get; set; }
+
+    [JsonPropertyName("temperature")]
+    public float? Temperature { get; set; }
+
     [JsonPropertyName("metadata")]
     public Dictionary<string, string>? Metadata { get; set; }
+}
 
-    internal static AudioTranscriptionCreateRequestExtended FromUserInput(string modelId,
-                                                                      string audioFilePath,
-                                                                      OpenAIAudioClient.AudioSettings settings)
+// ============================================================
+// Request builder and response mapping
+// ============================================================
+
+internal static class AudioTranscriptionRequestBuilder
+{
+    internal static AudioTranscriptionRequestDto FromUserInput(string modelId,
+                                                               string audioFilePath,
+                                                               OpenAIAudioClient.AudioSettings settings)
     {
-        var request = new AudioTranscriptionCreateRequestExtended
+        var request = new AudioTranscriptionRequestDto
         {
             Model = modelId,
             FileName = audioFilePath,
-
-            // apply our specific settings
             Language = settings.Language,
             Temperature = settings.Temperature
         };
@@ -57,18 +74,18 @@ internal record AudioTranscriptionCreateRequestExtended : AudioCreateTranscripti
             request.Metadata = metadata;
         }
 
-
         return request;
     }
 }
-internal static class AudioTranscriptionRequestResponseExtensions
+
+internal static class AudioTranscriptionResponseMapper
 {
-    internal static string ToJson(this AudioCreateTranscriptionRequest request)
+    internal static string ToJson(this AudioTranscriptionRequestDto request)
     {
-        return JsonSerializer.Serialize(request, JsonSerializationContext.Default.AudioCreateTranscriptionRequest);
+        return JsonSerializer.Serialize(request, JsonSerializationContext.Default.AudioTranscriptionRequestDto);
     }
-    internal static AudioCreateTranscriptionResponse ToAudioTranscription(this ICoreInterop.Response response,
-                                                                          ILogger logger)
+
+    internal static AudioTranscription ToAudioTranscription(this ICoreInterop.Response response, ILogger logger)
     {
         if (response.Error != null)
         {
@@ -79,16 +96,20 @@ internal static class AudioTranscriptionRequestResponseExtensions
         return response.Data!.ToAudioTranscription(logger);
     }
 
-    internal static AudioCreateTranscriptionResponse ToAudioTranscription(this string responseData, ILogger logger)
+    internal static AudioTranscription ToAudioTranscription(this string responseData, ILogger logger)
     {
-        var typeInfo = JsonSerializationContext.Default.AudioCreateTranscriptionResponse;
-        var response = JsonSerializer.Deserialize(responseData, typeInfo);
-        if (response == null)
-        {
-            logger.LogError("Failed to deserialize AudioCreateTranscriptionResponse. Json={Data}", responseData);
-            throw new FoundryLocalException("Failed to deserialize AudioCreateTranscriptionResponse");
-        }
+        using var doc = JsonDocument.Parse(responseData);
+        var root = doc.RootElement;
 
-        return response;
+        var text = root.TryGetProperty("text", out var t) ? t.GetString() : null;
+        var language = root.TryGetProperty("language", out var l) ? l.GetString() : null;
+        TimeSpan? duration = root.TryGetProperty("duration", out var d)
+            ? TimeSpan.FromSeconds(d.GetDouble())
+            : null;
+
+        return OpenAIAudioModelFactory.AudioTranscription(
+            text: text,
+            language: language,
+            duration: duration);
     }
 }

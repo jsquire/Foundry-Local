@@ -57,11 +57,11 @@ public interface IModel
     Task UnloadAsync(CancellationToken? ct = null);
 
     /// <summary>
-    /// Get an OpenAI API based ChatClient
+    /// Get an OpenAI API based ResponsesClient
     /// </summary>
     /// <param name="ct">Optional cancellation token.</param>
-    /// <returns>OpenAI.ChatClient</returns>
-    Task<OpenAIChatClient> GetChatClientAsync(CancellationToken? ct = null);
+    /// <returns>OpenAI.ResponsesClient</returns>
+    Task<OpenAIResponsesClient> GetResponsesClientAsync(CancellationToken? ct = null);
 
     /// <summary>
     /// Get an OpenAI API based AudioClient

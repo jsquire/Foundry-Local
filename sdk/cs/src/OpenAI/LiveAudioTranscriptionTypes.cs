@@ -2,18 +2,15 @@ namespace Microsoft.AI.Foundry.Local.OpenAI;
 
 using System.Text.Json;
 using System.Text.Json.Serialization;
-using Betalgo.Ranul.OpenAI.ObjectModels.RealtimeModels;
 using Microsoft.AI.Foundry.Local;
 using Microsoft.AI.Foundry.Local.Detail;
 
 /// <summary>
 /// Transcription result for real-time audio streaming sessions.
-/// Extends the OpenAI Realtime API's <see cref="ConversationItem"/> so that
-/// customers access text via <c>result.Content[0].Text</c> or
-/// <c>result.Content[0].Transcript</c>, ensuring forward compatibility
-/// when the transport layer moves to WebSocket.
+/// Contains text via <c>result.Content[0].Text</c> or
+/// <c>result.Content[0].Transcript</c>.
 /// </summary>
-public class LiveAudioTranscriptionResponse : ConversationItem
+public class LiveAudioTranscriptionResponse
 {
     /// <summary>
     /// Whether this is a final or partial (interim) result.
@@ -32,46 +29,46 @@ public class LiveAudioTranscriptionResponse : ConversationItem
     [JsonPropertyName("end_time")]
     public double? EndTime { get; init; }
 
+    /// <summary>Content parts containing the transcription text.</summary>
+    public List<ContentPart>? Content { get; init; }
+
+    /// <summary>
+    /// A content part containing transcription text.
+    /// </summary>
+    public class ContentPart
+    {
+        /// <summary>The transcribed text.</summary>
+        public string? Text { get; set; }
+
+        /// <summary>The transcript (same as Text for consistency).</summary>
+        public string? Transcript { get; set; }
+    }
+
     internal static LiveAudioTranscriptionResponse FromJson(string json)
     {
-        var raw = JsonSerializer.Deserialize(json,
-            JsonSerializationContext.Default.LiveAudioTranscriptionRaw)
-            ?? throw new FoundryLocalException("Failed to deserialize live audio transcription result");
+        using var doc = JsonDocument.Parse(json);
+        var root = doc.RootElement;
+
+        var isFinal = root.TryGetProperty("is_final", out var f) && f.GetBoolean();
+        var text = root.TryGetProperty("text", out var t) ? t.GetString() : null;
+        var startTime = root.TryGetProperty("start_time", out var st) && st.ValueKind != JsonValueKind.Null ? st.GetDouble() : (double?)null;
+        var endTime = root.TryGetProperty("end_time", out var et) && et.ValueKind != JsonValueKind.Null ? et.GetDouble() : (double?)null;
 
         return new LiveAudioTranscriptionResponse
         {
-            IsFinal = raw.IsFinal,
-            StartTime = raw.StartTime,
-            EndTime = raw.EndTime,
+            IsFinal = isFinal,
+            StartTime = startTime,
+            EndTime = endTime,
             Content =
             [
                 new ContentPart
                 {
-                    Text = raw.Text,
-                    Transcript = raw.Text
+                    Text = text,
+                    Transcript = text
                 }
             ]
         };
     }
-}
-
-/// <summary>
-/// Internal raw deserialization target matching the Core's JSON format.
-/// Mapped to <see cref="LiveAudioTranscriptionResponse"/> in FromJson.
-/// </summary>
-internal record LiveAudioTranscriptionRaw
-{
-    [JsonPropertyName("is_final")]
-    public bool IsFinal { get; init; }
-
-    [JsonPropertyName("text")]
-    public string Text { get; init; } = string.Empty;
-
-    [JsonPropertyName("start_time")]
-    public double? StartTime { get; init; }
-
-    [JsonPropertyName("end_time")]
-    public double? EndTime { get; init; }
 }
 
 internal record CoreErrorResponse
