@@ -1,7 +1,7 @@
 // <complete_code>
 // <imports>
 using Microsoft.AI.Foundry.Local;
-using Betalgo.Ranul.OpenAI.ObjectModels.RequestModels;
+using OpenAI.Responses;
 using Microsoft.Extensions.Logging;
 // </imports>
 
@@ -51,20 +51,17 @@ await model.DownloadAsync(progress =>
 await model.LoadAsync();
 Console.WriteLine("Model loaded and ready.");
 
-// Get a chat client
-var chatClient = await model.GetChatClientAsync();
+// Get a responses client
+var responsesClient = await model.GetResponsesClientAsync();
 // </init>
 
 // <system_prompt>
 // Start the conversation with a system prompt
-var messages = new List<ChatMessage>
+var messages = new List<ResponseItem>
 {
-    new ChatMessage
-    {
-        Role = "system",
-        Content = "You are a helpful, friendly assistant. Keep your responses " +
-                  "concise and conversational. If you don't know something, say so."
-    }
+    ResponseItem.CreateSystemMessageItem(
+        "You are a helpful, friendly assistant. Keep your responses " +
+        "concise and conversational. If you don't know something, say so.")
 };
 // </system_prompt>
 
@@ -83,28 +80,31 @@ while (true)
     }
 
     // Add the user's message to conversation history
-    messages.Add(new ChatMessage { Role = "user", Content = userInput });
+    messages.Add(ResponseItem.CreateUserMessageItem(userInput));
 
     // <streaming>
     // Stream the response token by token
     Console.Write("Assistant: ");
     var fullResponse = string.Empty;
-    var streamingResponse = chatClient.CompleteChatStreamingAsync(messages, ct);
-    await foreach (var chunk in streamingResponse)
+    var streamingResponse = responsesClient.CreateResponseStreamingAsync(messages, ct);
+    await foreach (var update in streamingResponse)
     {
-        var content = chunk.Choices[0].Message.Content;
-        if (!string.IsNullOrEmpty(content))
+        if (update is StreamingResponseOutputTextDeltaUpdate textDelta)
         {
-            Console.Write(content);
-            Console.Out.Flush();
-            fullResponse += content;
+            var content = textDelta.Delta;
+            if (!string.IsNullOrEmpty(content))
+            {
+                Console.Write(content);
+                Console.Out.Flush();
+                fullResponse += content;
+            }
         }
     }
     Console.WriteLine("\n");
     // </streaming>
 
     // Add the complete response to conversation history
-    messages.Add(new ChatMessage { Role = "assistant", Content = fullResponse });
+    messages.Add(ResponseItem.CreateAssistantMessageItem(fullResponse));
 }
 // </conversation_loop>
 

@@ -28,7 +28,7 @@
 
 [OpenAIAudioClient](./microsoft.ai.foundry.local.openaiaudioclient.md)
 
-[OpenAIChatClient](./microsoft.ai.foundry.local.openaichatclient.md)
+[OpenAIResponsesClient](./microsoft.ai.foundry.local.openairesponsesclient.md)
 
 [OpenAIEmbeddingClient](./microsoft.ai.foundry.local.openaiembeddingclient.md)
 

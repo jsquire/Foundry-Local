@@ -154,10 +154,10 @@ public Task RemoveFromCacheAsync(Nullable<CancellationToken> ct)
 
 [Task](https://docs.microsoft.com/en-us/dotnet/api/system.threading.tasks.task)<br>
 
-### **GetChatClientAsync(Nullable&lt;CancellationToken&gt;)**
+### **GetResponsesClientAsync(Nullable&lt;CancellationToken&gt;)**
 
 ```csharp
-public Task<OpenAIChatClient> GetChatClientAsync(Nullable<CancellationToken> ct)
+public Task<OpenAIResponsesClient> GetResponsesClientAsync(Nullable<CancellationToken> ct)
 ```
 
 #### Parameters
@@ -166,7 +166,7 @@ public Task<OpenAIChatClient> GetChatClientAsync(Nullable<CancellationToken> ct)
 
 #### Returns
 
-[Task&lt;OpenAIChatClient&gt;](https://docs.microsoft.com/en-us/dotnet/api/system.threading.tasks.task-1)<br>
+[Task&lt;OpenAIResponsesClient&gt;](https://docs.microsoft.com/en-us/dotnet/api/system.threading.tasks.task-1)<br>
 
 ### **GetAudioClientAsync(Nullable&lt;CancellationToken&gt;)**
 

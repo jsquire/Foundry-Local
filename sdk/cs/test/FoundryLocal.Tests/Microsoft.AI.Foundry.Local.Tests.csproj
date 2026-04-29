@@ -7,6 +7,7 @@
     <ImplicitUsings>enable</ImplicitUsings>
     <Nullable>enable</Nullable>
     <LangVersion>latest</LangVersion>
+    <NoWarn>$(NoWarn);OPENAI001;OPENAI002;SCME0001</NoWarn>
     <UseWinML>false</UseWinML>
   </PropertyGroup>
 

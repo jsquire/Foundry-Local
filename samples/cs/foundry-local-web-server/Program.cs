@@ -2,6 +2,7 @@
 // <imports>
 using Microsoft.AI.Foundry.Local;
 using OpenAI;
+using OpenAI.Responses;
 using System.ClientModel;
 // </imports>
 
@@ -78,15 +79,16 @@ OpenAIClient client = new OpenAIClient(key, new OpenAIClientOptions
     Endpoint = new Uri(config.Web.Urls + "/v1"),
 });
 
-var chatClient = client.GetChatClient(model.Id);
-var completionUpdates = chatClient.CompleteChatStreaming("Why is the sky blue?");
+var responsesClient = client.GetResponseClient(model.Id);
+var streamingUpdates = responsesClient.CreateResponseStreaming(
+    [ResponseItem.CreateUserMessageItem("Why is the sky blue?")]);
 
 Console.Write($"[ASSISTANT]: ");
-foreach (var completionUpdate in completionUpdates)
+foreach (var update in streamingUpdates)
 {
-    if (completionUpdate.ContentUpdate.Count > 0)
+    if (update is StreamingResponseOutputTextDeltaUpdate textDelta)
     {
-        Console.Write(completionUpdate.ContentUpdate[0].Text);
+        Console.Write(textDelta.Delta);
     }
 }
 Console.WriteLine();

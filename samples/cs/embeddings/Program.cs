@@ -45,9 +45,9 @@ var embeddingClient = await model.GetEmbeddingClientAsync();
 // Generate a single embedding
 Console.WriteLine("\n--- Single Embedding ---");
 var response = await embeddingClient.GenerateEmbeddingAsync("The quick brown fox jumps over the lazy dog");
-var embedding = response.Data[0].Embedding;
-Console.WriteLine($"Dimensions: {embedding.Count}");
-Console.WriteLine($"First 5 values: [{string.Join(", ", embedding.Take(5).Select(v => v.ToString("F6")))}]");
+var embedding = response[0].ToFloats();
+Console.WriteLine($"Dimensions: {embedding.Length}");
+Console.WriteLine($"First 5 values: [{string.Join(", ", embedding.ToArray().Take(5).Select(v => v.ToString("F6")))}]");
 // </single_embedding>
 
 // <batch_embedding>
@@ -59,10 +59,10 @@ var batchResponse = await embeddingClient.GenerateEmbeddingsAsync([
     "Rust is a systems programming language"
 ]);
 
-Console.WriteLine($"Number of embeddings: {batchResponse.Data.Count}");
-for (var i = 0; i < batchResponse.Data.Count; i++)
+Console.WriteLine($"Number of embeddings: {batchResponse.Count}");
+for (var i = 0; i < batchResponse.Count; i++)
 {
-    Console.WriteLine($"  [{i}] Dimensions: {batchResponse.Data[i].Embedding.Count}");
+    Console.WriteLine($"  [{i}] Dimensions: {batchResponse[i].ToFloats().Length}");
 }
 // </batch_embedding>
 

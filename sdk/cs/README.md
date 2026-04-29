@@ -6,7 +6,7 @@ The Foundry Local C# SDK provides a .NET interface for running AI models locally
 
 - **Model catalog** — browse and search all available models; filter by cached or loaded state
 - **Lifecycle management** — download, load, unload, and remove models programmatically
-- **Chat completions** — synchronous and `IAsyncEnumerable` streaming via OpenAI-compatible types
+- **Responses** — synchronous and `IAsyncEnumerable` streaming via OpenAI-compatible types
 - **Embeddings** — generate text embeddings via OpenAI-compatible API
 - **Audio transcription** — transcribe audio files with streaming support
 - **Download progress** — wire up an `Action<float>` callback for real-time download percentage
@@ -107,7 +107,7 @@ Catalog access no longer blocks on EP downloads. Call `DownloadAndRegisterEpsAsy
 using Microsoft.AI.Foundry.Local;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
-using Betalgo.Ranul.OpenAI.ObjectModels.RequestModels;
+using OpenAI.Responses;
 
 // 1. Initialize the singleton manager
 await FoundryLocalManager.CreateAsync(
@@ -123,14 +123,14 @@ var model = await catalog.GetModelAsync("phi-3.5-mini")
 await model.DownloadAsync();
 await model.LoadAsync();
 
-// 4. Get a chat client and run inference
-var chatClient = await model.GetChatClientAsync();
-var response = await chatClient.CompleteChatAsync(new[]
+// 4. Get a responses client and run inference
+var client = await model.GetResponsesClientAsync();
+var response = await client.CreateResponseAsync(new[]
 {
-    new ChatMessage { Role = "user", Content = "Why is the sky blue?" }
+    ResponseItem.CreateUserMessageItem("Why is the sky blue?")
 });
 
-Console.WriteLine(response.Choices![0].Message.Content);
+Console.WriteLine(response.GetOutputText());
 
 // 5. Clean up
 FoundryLocalManager.Instance.Dispose();
@@ -208,18 +208,18 @@ await model.UnloadAsync();
 await model.RemoveFromCacheAsync();
 ```
 
-### Chat Completions
+### Responses
 
 ```csharp
-var chatClient = await model.GetChatClientAsync();
+var client = await model.GetResponsesClientAsync();
 
-var response = await chatClient.CompleteChatAsync(new[]
+var response = await client.CreateResponseAsync(new[]
 {
-    new ChatMessage { Role = "system", Content = "You are a helpful assistant." },
-    new ChatMessage { Role = "user", Content = "Explain async/await in C#." }
+    ResponseItem.CreateSystemMessageItem("You are a helpful assistant."),
+    ResponseItem.CreateUserMessageItem("Explain async/await in C#.")
 });
 
-Console.WriteLine(response.Choices![0].Message.Content);
+Console.WriteLine(response.GetOutputText());
 ```
 
 #### Streaming
@@ -229,22 +229,25 @@ Use `IAsyncEnumerable` for token-by-token output:
 ```csharp
 using var cts = new CancellationTokenSource();
 
-await foreach (var chunk in chatClient.CompleteChatStreamingAsync(
-    new[] { new ChatMessage { Role = "user", Content = "Write a haiku about .NET" } }, cts.Token))
+await foreach (var update in client.CreateResponseStreamingAsync(
+    new[] { ResponseItem.CreateUserMessageItem("Write a haiku about .NET") }, cts.Token))
 {
-    Console.Write(chunk.Choices?[0]?.Message?.Content);
+    if (update is StreamingResponseOutputTextDeltaUpdate textDelta)
+    {
+        Console.Write(textDelta.Delta);
+    }
 }
 ```
 
-#### Chat Settings
+#### Response Settings
 
 Tune generation parameters per client:
 
 ```csharp
-chatClient.Settings.Temperature = 0.7f;
-chatClient.Settings.MaxTokens = 256;
-chatClient.Settings.TopP = 0.9f;
-chatClient.Settings.FrequencyPenalty = 0.5f;
+client.Settings.Temperature = 0.7f;
+client.Settings.MaxTokens = 256;
+client.Settings.TopP = 0.9f;
+client.Settings.FrequencyPenalty = 0.5f;
 ```
 
 ### Embeddings
@@ -254,15 +257,15 @@ var embeddingClient = await model.GetEmbeddingClientAsync();
 
 // Single input
 var response = await embeddingClient.GenerateEmbeddingAsync("The quick brown fox jumps over the lazy dog");
-var embedding = response.Data[0].Embedding; // List<double>
-Console.WriteLine($"Dimensions: {embedding.Count}");
+var embedding = response[0].ToFloats(); // ReadOnlyMemory<float>
+Console.WriteLine($"Dimensions: {embedding.Length}");
 
 // Batch input
 var batchResponse = await embeddingClient.GenerateEmbeddingsAsync([
     "The quick brown fox",
     "The capital of France is Paris"
 ]);
-// batchResponse.Data[0].Embedding, batchResponse.Data[1].Embedding
+// batchResponse[0].ToFloats(), batchResponse[1].ToFloats()
 ```
 
 ### Audio Transcription
@@ -292,7 +295,7 @@ audioClient.Settings.Temperature = 0.0f;
 
 For real-time microphone-to-text transcription, use `CreateLiveTranscriptionSession()`. Audio is pushed as raw PCM chunks and transcription results stream back as an `IAsyncEnumerable`.
 
-The streaming result type (`LiveAudioTranscriptionResponse`) extends `ConversationItem` from the Betalgo OpenAI SDK's Realtime models, so it's compatible with the OpenAI Realtime API pattern. Access transcribed text via `result.Content[0].Text` or `result.Content[0].Transcript`.
+The streaming result type (`LiveAudioTranscriptionResponse`) is a standalone class with a `Content` property for accessing transcribed text. Access transcribed text via `result.Content[0].Text` or `result.Content[0].Transcript`.
 
 ```csharp
 var audioClient = await model.GetAudioClientAsync();
@@ -314,9 +317,9 @@ waveIn.DataAvailable += (sender, e) =>
 // Read transcription results as they arrive
 await foreach (var result in session.GetTranscriptionStream())
 {
-    // result follows the OpenAI Realtime ConversationItem pattern:
+    // result follows the transcription content pattern:
     // - result.Content[0].Text       — incremental transcribed text (per chunk, not accumulated)
-    // - result.Content[0].Transcript — alias for Text (OpenAI Realtime compatibility)
+    // - result.Content[0].Transcript — alias for Text
     // - result.IsFinal               — true for final results, false for interim hypotheses
     // - result.StartTime / EndTime   — segment timing in seconds
     Console.Write(result.Content?[0]?.Text);
@@ -407,10 +410,10 @@ Key types:
 | [`ICatalog`](./docs/api/microsoft.ai.foundry.local.icatalog.md) | Model catalog interface |
 | [`IModel`](./docs/api/microsoft.ai.foundry.local.imodel.md) | Model interface — identity, metadata, lifecycle, variant selection |
 | [`Model`](./docs/api/microsoft.ai.foundry.local.model.md) | Model with variant selection (implements `IModel`) |
-| [`OpenAIChatClient`](./docs/api/microsoft.ai.foundry.local.openaichatclient.md) | Chat completions (sync + streaming) |
+| [`OpenAIResponsesClient`](./docs/api/microsoft.ai.foundry.local.openairesponsesclient.md) | Responses (sync + streaming) |
 | [`OpenAIAudioClient`](./docs/api/microsoft.ai.foundry.local.openaiaudioclient.md) | Audio transcription (sync + streaming) |
 | [`LiveAudioTranscriptionSession`](./docs/api/microsoft.ai.foundry.local.openai.liveaudiotranscriptionsession.md) | Real-time audio streaming session |
-| [`LiveAudioTranscriptionResponse`](./docs/api/microsoft.ai.foundry.local.openai.liveaudiotranscriptionresponse.md) | Streaming transcription result (ConversationItem-shaped) |
+| [`LiveAudioTranscriptionResponse`](./docs/api/microsoft.ai.foundry.local.openai.liveaudiotranscriptionresponse.md) | Streaming transcription result |
 | [`ModelInfo`](./docs/api/microsoft.ai.foundry.local.modelinfo.md) | Full model metadata record |
 
 ## Tests

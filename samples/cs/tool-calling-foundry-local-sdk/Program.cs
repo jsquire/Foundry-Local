@@ -1,9 +1,7 @@
 ﻿// <complete_code>
 // <imports>
 using Microsoft.AI.Foundry.Local;
-using Betalgo.Ranul.OpenAI.ObjectModels.RequestModels;
-using Betalgo.Ranul.OpenAI.ObjectModels.ResponseModels;
-using Betalgo.Ranul.OpenAI.ObjectModels.SharedModels;
+using OpenAI.Responses;
 using System.Text.Json;
 // </imports>
 
@@ -65,108 +63,101 @@ Console.WriteLine("done.");
 // </model_setup>
 
 
-// Get a chat client
-var chatClient = await model.GetChatClientAsync();
-chatClient.Settings.ToolChoice = ToolChoice.Required; // Force the model to make a tool call
+// Get a responses client
+var responsesClient = await model.GetResponsesClientAsync();
+responsesClient.Settings.ToolChoice = ResponseToolChoice.CreateRequiredChoice(); // Force the model to make a tool call
 
 
 // Prepare messages
-List<ChatMessage> messages =
+List<ResponseItem> messages =
 [
-    new ChatMessage { Role = "system", Content = "You are a helpful AI assistant. If necessary, you can use any provided tools to answer the question." },
-    new ChatMessage { Role = "user", Content = "What is the answer to 7 multiplied by 6?" }
+    ResponseItem.CreateSystemMessageItem("You are a helpful AI assistant. If necessary, you can use any provided tools to answer the question."),
+    ResponseItem.CreateUserMessageItem("What is the answer to 7 multiplied by 6?")
 ];
 
 
 // <tool_definitions>
 // Prepare tools
-List<ToolDefinition> tools =
+List<FunctionTool> tools =
 [
-    new ToolDefinition
-    {
-        Type = "function",
-        Function = new FunctionDefinition()
+    new FunctionTool(
+        "multiply_numbers",
+        BinaryData.FromString("""
         {
-            Name = "multiply_numbers",
-            Description = "A tool for multiplying two numbers.",
-            Parameters = new PropertyDefinition()
-            {
-                Type = "object",
-                Properties = new Dictionary<string, PropertyDefinition>()
-                {
-                    { "first", new PropertyDefinition() { Type = "integer", Description = "The first number in the operation" } },
-                    { "second", new PropertyDefinition() { Type = "integer", Description = "The second number in the operation" } }
-                },
-                Required = ["first", "second"]
-            }
+            "type": "object",
+            "properties": {
+                "first": { "type": "integer", "description": "The first number in the operation" },
+                "second": { "type": "integer", "description": "The second number in the operation" }
+            },
+            "required": ["first", "second"]
         }
-    }
+        """),
+        strictModeEnabled: null)
+    { FunctionDescription = "A tool for multiplying two numbers." }
 ];
 // </tool_definitions>
 
 
 // <tool_loop>
-// Get a streaming chat completion response
-var toolCallResponses = new List<ChatCompletionCreateResponse>();
+// Get a streaming response
 Console.WriteLine("Chat completion response:");
-var streamingResponse = chatClient.CompleteChatStreamingAsync(messages, tools, ct);
-await foreach (var chunk in streamingResponse)
+var streamingResponse = responsesClient.CreateResponseStreamingAsync(messages, tools, ct);
+await foreach (var update in streamingResponse)
 {
-    var content = chunk.Choices[0].Message.Content;
-    Console.Write(content);
-    Console.Out.Flush();
-
-    if (chunk.Choices[0].FinishReason == "tool_calls")
+    if (update is StreamingResponseOutputTextDeltaUpdate textDelta)
     {
-        toolCallResponses.Add(chunk);
+        Console.Write(textDelta.Delta);
+        Console.Out.Flush();
     }
 }
 Console.WriteLine();
 
 
+// Use a non-streaming call to get the function call items for the tool loop
+var response = await responsesClient.CreateResponseAsync(messages, tools).ConfigureAwait(false);
+Console.WriteLine(response.GetOutputText());
+
 // Invoke tools called and append responses to the chat
-foreach (var chunk in toolCallResponses)
+var functionCalls = response.OutputItems.OfType<FunctionCallResponseItem>().ToList();
+foreach (var functionCall in functionCalls)
 {
-    var call = chunk?.Choices[0].Message.ToolCalls?[0].FunctionCall;
-    if (call?.Name == "multiply_numbers")
+    if (functionCall.FunctionName == "multiply_numbers")
     {
-        var arguments = JsonSerializer.Deserialize<Dictionary<string, int>>(call.Arguments!)!;
+        var arguments = JsonSerializer.Deserialize<Dictionary<string, int>>(functionCall.FunctionArguments!.ToString())!;
         var first = arguments["first"];
         var second = arguments["second"];
 
-        Console.WriteLine($"\nInvoking tool: {call?.Name} with arguments {first} and {second}");
+        Console.WriteLine($"\nInvoking tool: {functionCall.FunctionName} with arguments {first} and {second}");
         var result = Utils.MultiplyNumbers(first, second);
         Console.WriteLine($"Tool response: {result.ToString()}");
 
-        var response = new ChatMessage
-        {
-            Role = "tool",
-            ToolCallId = chunk!.Choices[0].Message.ToolCalls![0].Id,
-            Content = result.ToString(),
-        };
-        messages.Add(response);
+        // Add the function call and its output to the conversation for round-trip
+        messages.Add(ResponseItem.CreateFunctionCallItem(functionCall.CallId, functionCall.FunctionName, functionCall.FunctionArguments!));
+        messages.Add(ResponseItem.CreateFunctionCallOutputItem(functionCall.CallId, result.ToString()));
     }
 }
 Console.WriteLine("\nTool calls completed. Prompting model to continue conversation...\n");
 
 
 // Prompt the model to continue the conversation after the tool call
-messages.Add(new ChatMessage { Role = "system", Content = "Respond only with the answer generated by the tool." });
+messages.Add(ResponseItem.CreateSystemMessageItem("Respond only with the answer generated by the tool."));
 
 
 // Set tool calling back to auto so that the model can decide whether to call
 // the tool again or continue the conversation based on the new user prompt
-chatClient.Settings.ToolChoice = ToolChoice.Auto;
+responsesClient.Settings.ToolChoice = ResponseToolChoice.CreateAutoChoice();
 
 
 // Run the next turn of the conversation
 Console.WriteLine("Chat completion response:");
-streamingResponse = chatClient.CompleteChatStreamingAsync(messages, tools, ct);
-await foreach (var chunk in streamingResponse)
+streamingResponse = responsesClient.CreateResponseStreamingAsync(messages, tools, ct);
+await foreach (var update in streamingResponse)
 {
-    var content = chunk.Choices[0].Message.Content;
-    Console.Write(content);
-    Console.Out.Flush();
+    if (update is StreamingResponseOutputTextDeltaUpdate textDelta)
+    {
+        Console.Write(textDelta.Delta);
+        Console.Out.Flush();
+    }
 }
 Console.WriteLine();
 // </tool_loop>

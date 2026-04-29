@@ -1,7 +1,7 @@
 // <complete_code>
 // <imports>
 using Microsoft.AI.Foundry.Local;
-using Betalgo.Ranul.OpenAI.ObjectModels.RequestModels;
+using OpenAI.Responses;
 using Microsoft.Extensions.Logging;
 using System.Text;
 // </imports>
@@ -90,25 +90,18 @@ await chatModel.LoadAsync();
 Console.WriteLine("Chat model loaded.");
 
 // Summarize the transcription into organized notes
-var chatClient = await chatModel.GetChatClientAsync();
-var messages = new List<ChatMessage>
+var responsesClient = await chatModel.GetResponsesClientAsync();
+var messages = new List<ResponseItem>
 {
-    new ChatMessage
-    {
-        Role = "system",
-        Content = "You are a note-taking assistant. Summarize " +
-                  "the following transcription into organized, " +
-                  "concise notes with bullet points."
-    },
-    new ChatMessage
-    {
-        Role = "user",
-        Content = transcriptionText.ToString()
-    }
+    ResponseItem.CreateSystemMessageItem(
+        "You are a note-taking assistant. Summarize " +
+        "the following transcription into organized, " +
+        "concise notes with bullet points."),
+    ResponseItem.CreateUserMessageItem(transcriptionText.ToString())
 };
 
-var chatResponse = await chatClient.CompleteChatAsync(messages, ct);
-var summary = chatResponse.Choices[0].Message.Content;
+var chatResponse = await responsesClient.CreateResponseAsync(messages, ct);
+var summary = chatResponse.GetOutputText();
 Console.WriteLine($"\nSummary:\n{summary}");
 
 // Clean up

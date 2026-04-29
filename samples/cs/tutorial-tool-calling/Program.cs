@@ -2,9 +2,7 @@
 // <imports>
 using System.Text.Json;
 using Microsoft.AI.Foundry.Local;
-using Betalgo.Ranul.OpenAI.ObjectModels.RequestModels;
-using Betalgo.Ranul.OpenAI.ObjectModels.ResponseModels;
-using Betalgo.Ranul.OpenAI.ObjectModels.SharedModels;
+using OpenAI.Responses;
 using Microsoft.Extensions.Logging;
 // </imports>
 
@@ -12,45 +10,35 @@ CancellationToken ct = CancellationToken.None;
 
 // <tool_definitions>
 // --- Tool definitions ---
-List<ToolDefinition> tools =
+List<FunctionTool> tools =
 [
-    new ToolDefinition
-    {
-        Type = "function",
-        Function = new FunctionDefinition()
+    new FunctionTool(
+        "get_weather",
+        BinaryData.FromString("""
         {
-            Name = "get_weather",
-            Description = "Get the current weather for a location",
-            Parameters = new PropertyDefinition()
-            {
-                Type = "object",
-                Properties = new Dictionary<string, PropertyDefinition>()
-                {
-                    { "location", new PropertyDefinition() { Type = "string", Description = "The city or location" } },
-                    { "unit", new PropertyDefinition() { Type = "string", Description = "Temperature unit (celsius or fahrenheit)" } }
-                },
-                Required = ["location"]
-            }
+            "type": "object",
+            "properties": {
+                "location": { "type": "string", "description": "The city or location" },
+                "unit": { "type": "string", "description": "Temperature unit (celsius or fahrenheit)" }
+            },
+            "required": ["location"]
         }
-    },
-    new ToolDefinition
-    {
-        Type = "function",
-        Function = new FunctionDefinition()
+        """),
+        strictModeEnabled: null)
+    { FunctionDescription = "Get the current weather for a location" },
+    new FunctionTool(
+        "calculate",
+        BinaryData.FromString("""
         {
-            Name = "calculate",
-            Description = "Perform a math calculation",
-            Parameters = new PropertyDefinition()
-            {
-                Type = "object",
-                Properties = new Dictionary<string, PropertyDefinition>()
-                {
-                    { "expression", new PropertyDefinition() { Type = "string", Description = "The math expression to evaluate" } }
-                },
-                Required = ["expression"]
-            }
+            "type": "object",
+            "properties": {
+                "expression": { "type": "string", "description": "The math expression to evaluate" }
+            },
+            "required": ["expression"]
         }
-    }
+        """),
+        strictModeEnabled: null)
+    { FunctionDescription = "Perform a math calculation" }
 ];
 
 // --- Tool implementations ---
@@ -148,17 +136,14 @@ await model.DownloadAsync(progress =>
 await model.LoadAsync();
 Console.WriteLine("Model loaded and ready.");
 
-var chatClient = await model.GetChatClientAsync();
-chatClient.Settings.ToolChoice = ToolChoice.Auto;
+var responsesClient = await model.GetResponsesClientAsync();
+responsesClient.Settings.ToolChoice = ResponseToolChoice.CreateAutoChoice();
 
-var messages = new List<ChatMessage>
+var messages = new List<ResponseItem>
 {
-    new ChatMessage
-    {
-        Role = "system",
-        Content = "You are a helpful assistant with access to tools. " +
-                  "Use them when needed to answer questions accurately."
-    }
+    ResponseItem.CreateSystemMessageItem(
+        "You are a helpful assistant with access to tools. " +
+        "Use them when needed to answer questions accurately.")
 };
 // </init>
 
@@ -176,61 +161,50 @@ while (true)
         break;
     }
 
-    messages.Add(new ChatMessage
-    {
-        Role = "user",
-        Content = userInput
-    });
+    messages.Add(ResponseItem.CreateUserMessageItem(userInput));
 
-    var response = await chatClient.CompleteChatAsync(
+    var response = await responsesClient.CreateResponseAsync(
         messages, tools, ct
     );
 
-    var choice = response.Choices[0].Message;
+    var functionCalls = response.OutputItems
+        .OfType<FunctionCallResponseItem>().ToList();
 
-    if (choice.ToolCalls is { Count: > 0 })
+    if (functionCalls.Count > 0)
     {
-        messages.Add(choice);
-
-        foreach (var toolCall in choice.ToolCalls)
+        foreach (var functionCall in functionCalls)
         {
             var toolArgs = JsonDocument.Parse(
-                toolCall.FunctionCall.Arguments
+                functionCall.FunctionArguments!.ToString()
             ).RootElement;
             Console.WriteLine(
-                $"  Tool call: {toolCall.FunctionCall.Name}({toolArgs})"
+                $"  Tool call: {functionCall.FunctionName}({toolArgs})"
             );
 
             var result = ExecuteTool(
-                toolCall.FunctionCall.Name, toolArgs
+                functionCall.FunctionName, toolArgs
             );
-            messages.Add(new ChatMessage
-            {
-                Role = "tool",
-                ToolCallId = toolCall.Id,
-                Content = result
-            });
+
+            // Add function call and output for round-trip
+            messages.Add(ResponseItem.CreateFunctionCallItem(
+                functionCall.CallId,
+                functionCall.FunctionName,
+                functionCall.FunctionArguments!));
+            messages.Add(ResponseItem.CreateFunctionCallOutputItem(
+                functionCall.CallId, result));
         }
 
-        var finalResponse = await chatClient.CompleteChatAsync(
+        var finalResponse = await responsesClient.CreateResponseAsync(
             messages, tools, ct
         );
-        var answer = finalResponse.Choices[0].Message.Content ?? "";
-        messages.Add(new ChatMessage
-        {
-            Role = "assistant",
-            Content = answer
-        });
+        var answer = finalResponse.GetOutputText() ?? "";
+        messages.Add(ResponseItem.CreateAssistantMessageItem(answer));
         Console.WriteLine($"Assistant: {answer}\n");
     }
     else
     {
-        var answer = choice.Content ?? "";
-        messages.Add(new ChatMessage
-        {
-            Role = "assistant",
-            Content = answer
-        });
+        var answer = response.GetOutputText() ?? "";
+        messages.Add(ResponseItem.CreateAssistantMessageItem(answer));
         Console.WriteLine($"Assistant: {answer}\n");
     }
 }
